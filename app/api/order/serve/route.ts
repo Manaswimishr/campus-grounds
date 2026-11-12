@@ -5,7 +5,7 @@ import { serializeOrder } from "@/lib/serialize";
 
 export async function POST() {
   try {
-    const served = orderQueue.serveNextOrder();
+    const served = await orderQueue.serveNextOrder();
     await notifyOrderReady(served);
     return NextResponse.json(serializeOrder(served));
   } catch (err: any) {

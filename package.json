@@ -11,21 +11,20 @@
     "test": "jest"
   },
   "dependencies": {
-    "better-sqlite3": "^11.10.0",
+    "@fontsource-variable/fraunces": "5.1.1",
+    "@fontsource/ibm-plex-mono": "5.1.0",
+    "@fontsource/work-sans": "5.1.0",
+    "@libsql/client": "^0.18.0",
+    "lucide-react": "0.383.0",
     "next": "15.5.19",
     "react": "18.3.1",
     "react-dom": "18.3.1",
-    "lucide-react": "0.383.0",
-    "@fontsource-variable/fraunces": "5.1.1",
-    "@fontsource/work-sans": "5.1.0",
-    "@fontsource/ibm-plex-mono": "5.1.0",
     "resend": "^4.5.1"
   },
   "overrides": {
     "postcss": "8.5.15"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^7.6.13",
     "@types/jest": "^29.5.14",
     "@types/node": "20.14.2",
     "@types/react": "18.3.3",

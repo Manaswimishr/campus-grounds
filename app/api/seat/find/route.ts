@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { seating } from "@/lib/store";
 
 export async function POST() {
-  const result = seating.findNearestFreeSeat();
+  const result = await seating.findNearestFreeSeat();
   if (!result.found) {
     return NextResponse.json({ found: false });
   }

@@ -3,9 +3,9 @@
 // staircases, department blocks) and runs Dijkstra's algorithm with
 // a binary min-heap to find the shortest walking distance — in
 // metres — from the cafe to any department, lab, or lounge.
-// Each routing request is logged to SQLite (see lib/schema.sql).
+// Each routing request is logged to the database (see lib/schema.sql).
 
-import type Database from "better-sqlite3";
+import type { Client } from "@libsql/client";
 import { getDb } from "./db";
 import { MinHeap } from "./minHeap";
 import type { DeliveryResult, LocationInfo } from "./types";
@@ -51,15 +51,26 @@ const EDGES: Array<[number, number, number]> = [
 
 export class DeliveryManager {
   private adjacency: Array<Array<[number, number]>> = [];
-  private readonly db: Database.Database;
+  private dbPromise?: Promise<Client>;
+  private db?: Client;
 
-  constructor(db?: Database.Database) {
-    this.db = db ?? getDb();
+  constructor(db?: Client) {
+    if (db) {
+      this.db = db;
+    }
     this.adjacency = LOCATIONS.map(() => []);
     for (const [u, v, w] of EDGES) {
       this.adjacency[u].push([v, w]);
       this.adjacency[v].push([u, w]);
     }
+  }
+
+  private async getDbClient(): Promise<Client> {
+    if (this.db) return this.db;
+    if (!this.dbPromise) {
+      this.dbPromise = getDb();
+    }
+    return this.dbPromise;
   }
 
   getLocations(): LocationInfo[] {
@@ -75,7 +86,7 @@ export class DeliveryManager {
     });
   }
 
-  findShortestPath(destination: number): DeliveryResult {
+  async findShortestPath(destination: number): Promise<DeliveryResult> {
     const n = LOCATIONS.length;
     const source = 0;
     const INF = Number.MAX_SAFE_INTEGER;
@@ -110,7 +121,7 @@ export class DeliveryManager {
         path: [],
         steps: [],
       };
-      this.persistRequest(destination, unreachable);
+      await this.persistRequest(destination, unreachable);
       return unreachable;
     }
 
@@ -131,23 +142,23 @@ export class DeliveryManager {
         distanceFromCafe: dist[idx],
       })),
     };
-    this.persistRequest(destination, result);
+    await this.persistRequest(destination, result);
     return result;
   }
 
-  private persistRequest(destination: number, result: DeliveryResult): void {
-    this.db
-      .prepare(
-        `INSERT INTO delivery_requests
-           (destination, reachable, distance, path_json, created_at)
-         VALUES (?, ?, ?, ?, ?)`
-      )
-      .run(
+  private async persistRequest(destination: number, result: DeliveryResult): Promise<void> {
+    const db = await this.getDbClient();
+    await db.execute({
+      sql: `INSERT INTO delivery_requests
+             (destination, reachable, distance, path_json, created_at)
+           VALUES (?, ?, ?, ?, ?)`,
+      args: [
         destination,
         result.reachable ? 1 : 0,
         result.distance,
         JSON.stringify(result.path),
-        Date.now()
-      );
+        Date.now(),
+      ],
+    });
   }
 }

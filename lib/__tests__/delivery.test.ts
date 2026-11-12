@@ -2,13 +2,14 @@ import { createTestDb } from "../db";
 import { DeliveryManager } from "../delivery";
 
 describe("DeliveryManager Dijkstra", () => {
-  function freshDelivery() {
-    return new DeliveryManager(createTestDb());
+  async function freshDelivery() {
+    const db = await createTestDb();
+    return new DeliveryManager(db);
   }
 
-  it("returns zero-length path when destination is the cafe", () => {
-    const delivery = freshDelivery();
-    const result = delivery.findShortestPath(0);
+  it("returns zero-length path when destination is the cafe", async () => {
+    const delivery = await freshDelivery();
+    const result = await delivery.findShortestPath(0);
 
     expect(result.reachable).toBe(true);
     expect(result.distance).toBe(0);
@@ -16,9 +17,9 @@ describe("DeliveryManager Dijkstra", () => {
     expect(result.steps).toEqual([{ name: "Cafe", distanceFromCafe: 0 }]);
   });
 
-  it("uses the direct edge to ECE (node 8)", () => {
-    const delivery = freshDelivery();
-    const result = delivery.findShortestPath(8);
+  it("uses the direct edge to ECE (node 8)", async () => {
+    const delivery = await freshDelivery();
+    const result = await delivery.findShortestPath(8);
 
     expect(result.reachable).toBe(true);
     expect(result.distance).toBe(10);
@@ -28,9 +29,9 @@ describe("DeliveryManager Dijkstra", () => {
     ]);
   });
 
-  it("uses the direct edge to Faculty Lounge (node 12)", () => {
-    const delivery = freshDelivery();
-    const result = delivery.findShortestPath(12);
+  it("uses the direct edge to Faculty Lounge (node 12)", async () => {
+    const delivery = await freshDelivery();
+    const result = await delivery.findShortestPath(12);
 
     expect(result.reachable).toBe(true);
     expect(result.distance).toBe(15);
@@ -40,11 +41,11 @@ describe("DeliveryManager Dijkstra", () => {
     );
   });
 
-  it("finds the shortest multi-hop path to CSE (node 7)", () => {
-    const delivery = freshDelivery();
+  it("finds the shortest multi-hop path to CSE (node 7)", async () => {
+    const delivery = await freshDelivery();
     // Cafe → Faculty Lounge (15) → CSE (20) = 35
     // Cafe → ECE (10) → CSE (30) = 40
-    const result = delivery.findShortestPath(7);
+    const result = await delivery.findShortestPath(7);
 
     expect(result.reachable).toBe(true);
     expect(result.distance).toBe(35);
@@ -56,11 +57,11 @@ describe("DeliveryManager Dijkstra", () => {
     expect(result.steps.map((s) => s.distanceFromCafe)).toEqual([0, 15, 35]);
   });
 
-  it("finds the shortest path to Floor 1 Block C (node 9)", () => {
-    const delivery = freshDelivery();
+  it("finds the shortest path to Floor 1 Block C (node 9)", async () => {
+    const delivery = await freshDelivery();
     // Cafe → ECE (10) → Block C (30) = 40
     // Cafe → Staircase Right (20) → Block C (35) = 55
-    const result = delivery.findShortestPath(9);
+    const result = await delivery.findShortestPath(9);
 
     expect(result.reachable).toBe(true);
     expect(result.distance).toBe(40);
@@ -71,38 +72,32 @@ describe("DeliveryManager Dijkstra", () => {
     ]);
   });
 
-  it("marks out-of-range destinations as unreachable", () => {
-    const delivery = freshDelivery();
-    expect(delivery.findShortestPath(-1)).toEqual({
+  it("marks out-of-range destinations as unreachable", async () => {
+    const delivery = await freshDelivery();
+    expect(await delivery.findShortestPath(-1)).toEqual({
       reachable: false,
       distance: -1,
       path: [],
       steps: [],
     });
-    expect(delivery.findShortestPath(99).reachable).toBe(false);
+    expect((await delivery.findShortestPath(99)).reachable).toBe(false);
   });
 
-  it("persists each routing request", () => {
-    const db = createTestDb();
+  it("persists each routing request", async () => {
+    const db = await createTestDb();
     const delivery = new DeliveryManager(db);
-    delivery.findShortestPath(8);
+    await delivery.findShortestPath(8);
 
-    const row = db
-      .prepare(
-        `SELECT destination, reachable, distance, path_json
-         FROM delivery_requests ORDER BY id DESC LIMIT 1`
-      )
-      .get() as {
-      destination: number;
-      reachable: number;
-      distance: number;
-      path_json: string;
-    };
+    const res = await db.execute(
+      `SELECT destination, reachable, distance, path_json
+       FROM delivery_requests ORDER BY id DESC LIMIT 1`
+    );
 
-    expect(row.destination).toBe(8);
-    expect(row.reachable).toBe(1);
-    expect(row.distance).toBe(10);
-    expect(JSON.parse(row.path_json)).toEqual([
+    const row = res.rows[0];
+    expect(Number(row.destination)).toBe(8);
+    expect(Number(row.reachable)).toBe(1);
+    expect(Number(row.distance)).toBe(10);
+    expect(JSON.parse(String(row.path_json))).toEqual([
       "Cafe",
       "Floor 1 - Block B (ECE Dept)",
     ]);

@@ -14,7 +14,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
 
-  if (!seating.freeSeat(row, col)) {
+  const success = await seating.freeSeat(row, col);
+  if (!success) {
     return NextResponse.json({ error: "Invalid table cell" }, { status: 400 });
   }
 

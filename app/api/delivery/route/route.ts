@@ -18,7 +18,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "destination must be between 1 and 12" }, { status: 400 });
   }
 
-  const result = delivery.findShortestPath(destination);
+  const result = await delivery.findShortestPath(destination);
   if (!result.reachable) {
     return NextResponse.json({ reachable: false, distance: -1, path: [], steps: [] });
   }
