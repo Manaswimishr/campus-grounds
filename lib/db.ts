@@ -1,38 +1,79 @@
-// SQLite connection + schema migration for Campus Grounds.
-// Cached on globalThis so Next.js hot reloads don't open a new handle.
+// Turso (libSQL) / local SQLite connection + lazy schema migration for Campus Grounds.
+// Cached on globalThis so Next.js serverless / hot reloads do not open redundant handles.
 
-import Database from "better-sqlite3";
+import { createClient as createWebClient } from "@libsql/client/web";
+import { createClient as createNodeClient, type Client } from "@libsql/client";
 import fs from "fs";
 import path from "path";
 
-const DB_DIR = path.join(process.cwd(), "data");
-const DB_PATH = path.join(DB_DIR, "campus-grounds.db");
 const SCHEMA_PATH = path.join(process.cwd(), "lib", "schema.sql");
 
 declare global {
   // eslint-disable-next-line no-var
-  var __cafeDb: Database.Database | undefined;
+  var __cafeDbClient: Client | undefined;
+  // eslint-disable-next-line no-var
+  var __cafeDbMigration: Promise<void> | undefined;
 }
 
-export function migrate(db: Database.Database): void {
+export function isTestEnv(): boolean {
+  return process.env.NODE_ENV === "test" || process.env.JEST_WORKER_ID !== undefined;
+}
+
+export function createRawClient(): Client {
+  if (isTestEnv()) {
+    return createNodeClient({ url: "file::memory:" });
+  }
+
+  const tursoUrl = process.env.TURSO_DATABASE_URL?.trim();
+  const tursoToken = process.env.TURSO_AUTH_TOKEN?.trim();
+
+  if (tursoUrl) {
+    if (tursoUrl.startsWith("libsql:") || tursoUrl.startsWith("https:") || tursoUrl.startsWith("http:")) {
+      return createWebClient({
+        url: tursoUrl,
+        authToken: tursoToken,
+      });
+    }
+    return createNodeClient({
+      url: tursoUrl,
+      authToken: tursoToken,
+    });
+  }
+
+  // Fallback to local file database
+  const dbDir = path.join(process.cwd(), "data");
+  fs.mkdirSync(dbDir, { recursive: true });
+  const localDbPath = path.join(dbDir, "local.db");
+  const normalizedPath = localDbPath.replace(/\\/g, "/");
+  return createNodeClient({ url: `file:${normalizedPath}` });
+}
+
+export async function migrate(client: Client): Promise<void> {
   const sql = fs.readFileSync(SCHEMA_PATH, "utf8");
-  db.exec(sql);
+  await client.executeMultiple(sql);
 }
 
-/** Fresh in-memory database with schema applied — for unit tests. */
-export function createTestDb(): Database.Database {
-  const db = new Database(":memory:");
-  migrate(db);
-  return db;
+/** Fresh in-memory database with schema applied — isolated for unit tests. */
+export async function createTestDb(): Promise<Client> {
+  const client = createNodeClient({ url: "file::memory:" });
+  await migrate(client);
+  return client;
 }
 
-export function getDb(): Database.Database {
-  if (globalThis.__cafeDb) return globalThis.__cafeDb;
+export async function getDb(): Promise<Client> {
+  if (isTestEnv()) {
+    return createTestDb();
+  }
 
-  fs.mkdirSync(DB_DIR, { recursive: true });
-  const db = new Database(DB_PATH);
-  db.pragma("journal_mode = WAL");
-  migrate(db);
-  globalThis.__cafeDb = db;
-  return db;
+  if (!globalThis.__cafeDbClient) {
+    globalThis.__cafeDbClient = createRawClient();
+  }
+  const client = globalThis.__cafeDbClient;
+
+  if (!globalThis.__cafeDbMigration) {
+    globalThis.__cafeDbMigration = migrate(client);
+  }
+  await globalThis.__cafeDbMigration;
+
+  return client;
 }

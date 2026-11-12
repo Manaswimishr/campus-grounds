@@ -24,7 +24,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "priority must be 1, 2, or 3" }, { status: 400 });
   }
 
-  const order = orderQueue.addOrder({
+  const order = await orderQueue.addOrder({
     customerName: customer_name,
     item,
     priority: priority as 1 | 2 | 3,
@@ -32,9 +32,11 @@ export async function POST(req: Request) {
     deliveryLocation: typeof body.delivery_location === "string" ? body.delivery_location : "",
   });
 
+  const queueSize = await orderQueue.queueSize();
+
   return NextResponse.json({
     success: true,
     order_id: order.id,
-    queue_size: orderQueue.queueSize(),
+    queue_size: queueSize,
   });
 }

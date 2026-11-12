@@ -4,9 +4,9 @@
 // the first table it reaches is guaranteed to be the closest one by
 // number of steps — BFS explores the grid one ring of distance at a
 // time, so whichever free table it pops first is provably nearest.
-// Occupancy is persisted in SQLite (see lib/schema.sql).
+// Occupancy is persisted in the database (single source of truth).
 
-import type Database from "better-sqlite3";
+import type { Client } from "@libsql/client";
 import { getDb } from "./db";
 import type { GridCell, SeatResult } from "./types";
 
@@ -15,45 +15,50 @@ const COLS = 8;
 const ENTRANCE: [number, number] = [3, 0];
 
 const LAYOUT: number[][] = [
-  [2, 1, 1, 1, 1, 1, 1, 1],
-  [2, 1, 1, 1, 1, 1, 1, 1],
-  [2, 1, 1, 1, 1, 1, 1, 1],
-  [2, 1, 1, 1, 1, 1, 1, 1],
-  [2, 1, 1, 1, 1, 1, 1, 1],
-  [2, 1, 1, 1, 1, 1, 1, 1],
+  [2, 2, 2, 2, 2, 2, 2, 2],
+  [2, 1, 1, 1, 1, 1, 1, 2],
+  [2, 1, 1, 1, 1, 1, 1, 2],
+  [2, 1, 1, 1, 1, 1, 1, 2],
+  [2, 1, 1, 1, 1, 1, 1, 2],
+  [2, 2, 2, 2, 2, 2, 2, 2],
 ];
 
 export class SeatingManager {
-  private occupied: boolean[][] = Array.from({ length: ROWS }, () =>
-    Array.from({ length: COLS }, () => false)
-  );
-  private readonly db: Database.Database;
+  private dbPromise?: Promise<Client>;
+  private db?: Client;
 
-  constructor(db?: Database.Database) {
-    this.db = db ?? getDb();
-    this.loadFromDb();
-  }
-
-  private loadFromDb(): void {
-    const rows = this.db
-      .prepare(`SELECT row, col, occupied FROM seats WHERE occupied = 1`)
-      .all() as Array<{ row: number; col: number; occupied: number }>;
-
-    for (const { row, col } of rows) {
-      if (this.isWithinBounds(row, col)) {
-        this.occupied[row][col] = true;
-      }
+  constructor(db?: Client) {
+    if (db) {
+      this.db = db;
     }
   }
 
-  private setOccupied(row: number, col: number, occupied: boolean): void {
-    this.occupied[row][col] = occupied;
-    this.db
-      .prepare(
-        `INSERT INTO seats (row, col, occupied) VALUES (?, ?, ?)
-         ON CONFLICT(row, col) DO UPDATE SET occupied = excluded.occupied`
-      )
-      .run(row, col, occupied ? 1 : 0);
+  private async getDbClient(): Promise<Client> {
+    if (this.db) return this.db;
+    if (!this.dbPromise) {
+      this.dbPromise = getDb();
+    }
+    return this.dbPromise;
+  }
+
+  private async loadOccupiedGrid(): Promise<boolean[][]> {
+    const db = await this.getDbClient();
+    const occupied: boolean[][] = Array.from({ length: ROWS }, () =>
+      Array.from({ length: COLS }, () => false)
+    );
+
+    const result = await db.execute(
+      `SELECT row, col, occupied FROM seats WHERE occupied = 1`
+    );
+
+    for (const row of result.rows) {
+      const r = Number(row.row);
+      const c = Number(row.col);
+      if (this.isWithinBounds(r, c)) {
+        occupied[r][c] = true;
+      }
+    }
+    return occupied;
   }
 
   private isWithinBounds(row: number, col: number): boolean {
@@ -69,7 +74,10 @@ export class SeatingManager {
     return LAYOUT[row][col] === 0 || LAYOUT[row][col] === 1;
   }
 
-  findNearestFreeSeat(): SeatResult {
+  async findNearestFreeSeat(): Promise<SeatResult> {
+    const db = await this.getDbClient();
+    const occupied = await this.loadOccupiedGrid();
+
     const [startRow, startCol] = ENTRANCE;
     const visited: boolean[][] = Array.from({ length: ROWS }, () =>
       Array.from({ length: COLS }, () => false)
@@ -88,9 +96,20 @@ export class SeatingManager {
     while (queue.length > 0) {
       const [row, col] = queue.shift()!;
 
-      if (this.isTableCell(row, col) && !this.occupied[row][col]) {
-        this.setOccupied(row, col, true);
-        return { found: true, row, col, distance: distance[row][col] };
+      if (this.isTableCell(row, col) && !occupied[row][col]) {
+        // Atomic conditional claim: only claim if table is still free
+        const claim = await db.execute({
+          sql: `INSERT INTO seats (row, col, occupied) VALUES (?, ?, 1)
+                ON CONFLICT(row, col) DO UPDATE SET occupied = 1 WHERE occupied = 0`,
+          args: [row, col],
+        });
+
+        if (claim.rowsAffected > 0) {
+          return { found: true, row, col, distance: distance[row][col] };
+        } else {
+          // Concurrent request claimed this seat first; update local occupied and keep searching
+          occupied[row][col] = true;
+        }
       }
 
       for (let i = 0; i < 4; i++) {
@@ -107,26 +126,36 @@ export class SeatingManager {
     return { found: false };
   }
 
-  occupySeat(row: number, col: number): boolean {
-    if (!this.isTableCell(row, col) || this.occupied[row][col]) return false;
-    this.setOccupied(row, col, true);
-    return true;
+  async occupySeat(row: number, col: number): Promise<boolean> {
+    if (!this.isTableCell(row, col)) return false;
+    const db = await this.getDbClient();
+    const result = await db.execute({
+      sql: `INSERT INTO seats (row, col, occupied) VALUES (?, ?, 1)
+            ON CONFLICT(row, col) DO UPDATE SET occupied = 1 WHERE occupied = 0`,
+      args: [row, col],
+    });
+    return result.rowsAffected > 0;
   }
 
-  freeSeat(row: number, col: number): boolean {
-    if (!this.isTableCell(row, col) || !this.occupied[row][col]) return false;
-    this.setOccupied(row, col, false);
-    return true;
+  async freeSeat(row: number, col: number): Promise<boolean> {
+    if (!this.isTableCell(row, col)) return false;
+    const db = await this.getDbClient();
+    const result = await db.execute({
+      sql: `UPDATE seats SET occupied = 0 WHERE row = ? AND col = ? AND occupied = 1`,
+      args: [row, col],
+    });
+    return result.rowsAffected > 0;
   }
 
-  getGridState(): GridCell[][] {
+  async getGridState(): Promise<GridCell[][]> {
+    const occupied = await this.loadOccupiedGrid();
     const grid: GridCell[][] = [];
     for (let r = 0; r < ROWS; r++) {
       const row: GridCell[] = [];
       for (let c = 0; c < COLS; c++) {
         if (LAYOUT[r][c] === 2) row.push("wall");
         else if (LAYOUT[r][c] === 0) row.push("aisle");
-        else row.push(this.occupied[r][c] ? "table_occupied" : "table_free");
+        else row.push(occupied[r][c] ? "table_occupied" : "table_free");
       }
       grid.push(row);
     }

@@ -2,7 +2,7 @@
 -- Applied on startup by lib/db.ts (idempotent via IF NOT EXISTS).
 
 CREATE TABLE IF NOT EXISTS orders (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   customer_name TEXT NOT NULL,
   item TEXT NOT NULL,
   priority INTEGER NOT NULL CHECK (priority IN (1, 2, 3)),
