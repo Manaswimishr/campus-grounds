@@ -62,4 +62,20 @@ describe("SeatingManager BFS", () => {
     expect(await seating.occupySeat(3, 1)).toBe(true);
     expect(await seating.occupySeat(3, 1)).toBe(false);
   });
+
+  it("retries with the next-nearest table when a concurrent claim takes the first one", async () => {
+    const db = await createTestDb();
+    const seating = new SeatingManager(db);
+    // Occupy table (3,1) in the DB
+    await db.execute({
+      sql: `INSERT INTO seats (row, col, occupied) VALUES (?, ?, 1)`,
+      args: [3, 1],
+    });
+
+    const result = await seating.findNearestFreeSeat();
+    expect(result.found).toBe(true);
+    expect(result.row).toBe(2);
+    expect(result.col).toBe(1);
+    expect(result.distance).toBe(2);
+  });
 });
