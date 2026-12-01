@@ -3,6 +3,7 @@
 
 CREATE TABLE IF NOT EXISTS orders (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  token TEXT UNIQUE,
   customer_name TEXT NOT NULL,
   item TEXT NOT NULL,
   priority INTEGER NOT NULL CHECK (priority IN (1, 2, 3)),
@@ -32,3 +33,10 @@ CREATE TABLE IF NOT EXISTS delivery_requests (
 
 CREATE INDEX IF NOT EXISTS idx_delivery_requests_created
   ON delivery_requests(created_at);
+
+CREATE TABLE IF NOT EXISTS pin_attempts (
+  ip TEXT PRIMARY KEY,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  locked_until INTEGER NOT NULL DEFAULT 0,
+  last_attempt INTEGER NOT NULL DEFAULT 0
+);

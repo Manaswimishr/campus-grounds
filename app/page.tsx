@@ -26,17 +26,23 @@ export default function HomePage() {
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-4">
             <Link
-              href="/counter"
+              href="/order"
               className="inline-flex items-center gap-2 rounded-chip bg-crema px-5 py-3 font-body text-sm font-semibold text-espresso shadow-lift transition-transform hover:-translate-y-0.5 active:translate-y-0"
             >
-              Walk up to the counter
+              Order coffee &amp; food
               <ArrowRight size={16} />
+            </Link>
+            <Link
+              href="/counter"
+              className="inline-flex items-center gap-2 rounded-chip border border-board-line bg-board-soft px-5 py-3 font-mono text-xs uppercase tracking-wider text-chalk transition-colors hover:border-crema/40"
+            >
+              Staff counter
             </Link>
             <Link
               href="/#systems"
               className="font-body text-sm font-semibold text-chalk-dim underline-offset-4 transition-colors hover:text-chalk hover:underline"
             >
-              See what&apos;s under the hood
+              Under the hood
             </Link>
           </div>
         </div>

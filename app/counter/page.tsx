@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Armchair, Route, Ticket } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Armchair, LogOut, Route, Ticket } from "lucide-react";
 import OrderPanel from "@/components/OrderPanel";
 import SeatPanel from "@/components/SeatPanel";
 import DeliveryPanel from "@/components/DeliveryPanel";
@@ -15,17 +16,40 @@ const TABS = [
 type TabId = (typeof TABS)[number]["id"];
 
 export default function CounterPage() {
+  const router = useRouter();
   const [active, setActive] = useState<TabId>("order");
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await fetch("/api/staff/logout", { method: "POST" });
+      router.push("/staff-login");
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
+  };
 
   return (
     <main className="mx-auto max-w-6xl px-6 py-12">
-      <div className="mb-8">
-        <p className="font-mono text-xs uppercase tracking-[0.2em] text-crema/80">
-          The counter
-        </p>
-        <h1 className="mt-2 font-display text-3xl font-semibold text-chalk sm:text-4xl">
-          Three windows. Pick one.
-        </h1>
+      <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="font-mono text-xs uppercase tracking-[0.2em] text-crema/80">
+            The counter
+          </p>
+          <h1 className="mt-2 font-display text-3xl font-semibold text-chalk sm:text-4xl">
+            Three windows. Pick one.
+          </h1>
+        </div>
+        <button
+          onClick={handleLogout}
+          disabled={loggingOut}
+          className="inline-flex items-center gap-2 rounded-chip border border-board-line bg-board-soft px-4 py-2 font-mono text-xs uppercase tracking-wider text-chalk-dim transition-colors hover:border-crema/40 hover:text-chalk disabled:opacity-60"
+        >
+          <LogOut size={14} />
+          Sign out
+        </button>
       </div>
 
       <div className="mb-8 flex w-full flex-col gap-2 rounded-2xl border border-board-line bg-board-soft p-1.5 sm:w-fit sm:flex-row">
