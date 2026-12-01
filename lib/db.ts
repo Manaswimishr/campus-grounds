@@ -51,6 +51,14 @@ export function createRawClient(): Client {
 export async function migrate(client: Client): Promise<void> {
   const sql = fs.readFileSync(SCHEMA_PATH, "utf8");
   await client.executeMultiple(sql);
+
+  // Guarded schema updates for existing databases
+  const tableInfo = await client.execute("PRAGMA table_info(orders);");
+  const existingCols = new Set(tableInfo.rows.map((r: any) => String(r.name)));
+  if (!existingCols.has("token")) {
+    await client.execute("ALTER TABLE orders ADD COLUMN token TEXT;");
+  }
+  await client.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_token ON orders(token);");
 }
 
 /** Fresh in-memory database with schema applied — isolated for unit tests. */

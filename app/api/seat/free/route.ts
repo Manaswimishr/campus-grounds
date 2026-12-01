@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { seating } from "@/lib/store";
+import { requireStaff } from "@/lib/auth";
 
 export async function POST(req: Request) {
+  if (!(await requireStaff(req))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   let body: any;
   try {
     body = await req.json();

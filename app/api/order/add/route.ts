@@ -1,3 +1,5 @@
+// NOTE: /api/order/add stays public only until ITEM 2, when customer payments will be required to queue tickets.
+
 import { NextResponse } from "next/server";
 import { orderQueue } from "@/lib/store";
 
@@ -37,6 +39,7 @@ export async function POST(req: Request) {
   return NextResponse.json({
     success: true,
     order_id: order.id,
+    token: order.token,
     queue_size: queueSize,
   });
 }

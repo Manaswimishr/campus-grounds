@@ -17,6 +17,7 @@ function orderComesFirst(a: Order, b: Order): boolean {
 
 type OrderRow = {
   id: number;
+  token?: string;
   customer_name: string;
   item: string;
   priority: number;
@@ -28,6 +29,7 @@ type OrderRow = {
 function rowToOrder(row: OrderRow): Order {
   return {
     id: row.id,
+    token: row.token,
     customerName: row.customer_name,
     item: row.item,
     priority: row.priority as 1 | 2 | 3,
@@ -58,7 +60,7 @@ export class OrderQueueManager {
   private async loadQueuedOrders(): Promise<Order[]> {
     const db = await this.getDbClient();
     const result = await db.execute(
-      `SELECT id, customer_name, item, priority, timestamp,
+      `SELECT id, token, customer_name, item, priority, timestamp,
               is_faculty_delivery, delivery_location
        FROM orders WHERE status = 'queued'`
     );
@@ -66,6 +68,7 @@ export class OrderQueueManager {
     return result.rows.map((row: any) =>
       rowToOrder({
         id: Number(row.id),
+        token: row.token ? String(row.token) : undefined,
         customer_name: String(row.customer_name),
         item: String(row.item),
         priority: Number(row.priority),
@@ -90,13 +93,15 @@ export class OrderQueueManager {
     const priority = isFacultyDelivery ? 1 : input.priority;
     const timestamp = Date.now();
     const deliveryLocation = input.deliveryLocation ?? "";
+    const token = crypto.randomUUID();
 
     const result = await db.execute({
       sql: `INSERT INTO orders (
-             customer_name, item, priority, timestamp,
+             token, customer_name, item, priority, timestamp,
              is_faculty_delivery, delivery_location, status
-           ) VALUES (?, ?, ?, ?, ?, ?, 'queued')`,
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued')`,
       args: [
+        token,
         input.customerName,
         input.item,
         priority,
@@ -109,6 +114,7 @@ export class OrderQueueManager {
     const id = Number(result.lastInsertRowid);
     return {
       id,
+      token,
       customerName: input.customerName,
       item: input.item,
       priority,

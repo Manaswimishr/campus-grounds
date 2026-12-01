@@ -5,6 +5,7 @@
 
 export interface Order {
   id: number;
+  token?: string;
   customerName: string;
   item: string;
   priority: 1 | 2 | 3;
