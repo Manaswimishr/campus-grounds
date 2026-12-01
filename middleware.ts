@@ -5,6 +5,7 @@ export const config = {
   matcher: [
     "/counter",
     "/counter/:path*",
+    "/api/order/add",
     "/api/order/serve",
     "/api/order/queue",
     "/api/seat/:path*",

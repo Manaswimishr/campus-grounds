@@ -55,10 +55,24 @@ export async function migrate(client: Client): Promise<void> {
   // Guarded schema updates for existing databases
   const tableInfo = await client.execute("PRAGMA table_info(orders);");
   const existingCols = new Set(tableInfo.rows.map((r: any) => String(r.name)));
-  if (!existingCols.has("token")) {
-    await client.execute("ALTER TABLE orders ADD COLUMN token TEXT;");
+
+  const alterColumns: Array<[string, string]> = [
+    ["token", "ALTER TABLE orders ADD COLUMN token TEXT;"],
+    ["payment_status", "ALTER TABLE orders ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'paid';"],
+    ["razorpay_order_id", "ALTER TABLE orders ADD COLUMN razorpay_order_id TEXT;"],
+    ["razorpay_payment_id", "ALTER TABLE orders ADD COLUMN razorpay_payment_id TEXT;"],
+    ["amount_paise", "ALTER TABLE orders ADD COLUMN amount_paise INTEGER NOT NULL DEFAULT 0;"],
+  ];
+
+  for (const [colName, alterSql] of alterColumns) {
+    if (!existingCols.has(colName)) {
+      await client.execute(alterSql);
+    }
   }
+
   await client.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_token ON orders(token);");
+  await client.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_razorpay_order_id ON orders(razorpay_order_id);");
+  await client.execute("CREATE INDEX IF NOT EXISTS idx_orders_payment_status ON orders(payment_status);");
 }
 
 /** Fresh in-memory database with schema applied — isolated for unit tests. */

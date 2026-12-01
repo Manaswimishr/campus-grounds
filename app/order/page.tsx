@@ -1,8 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Coffee, Loader2, Send, CheckCircle2, Clock } from "lucide-react";
+import Script from "next/script";
+import { Coffee, Loader2, Send, CheckCircle2, Clock, CreditCard } from "lucide-react";
 import { MENU } from "@/lib/menu";
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => {
+      open: () => void;
+      on: (event: string, cb: (res: any) => void) => void;
+    };
+  }
+}
 
 type ServiceType = "standard" | "no-rush" | "faculty-delivery";
 
@@ -85,13 +95,15 @@ export default function CustomerOrderPage() {
     if (serviceType === "no-rush") priority = 3;
     if (serviceType === "faculty-delivery") priority = 1;
 
+    const customerName = name.trim();
+
     try {
-      const res = await fetch("/api/order/add", {
+      const res = await fetch("/api/payment/create-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          customer_name: name.trim(),
-          item: selectedItem.name,
+          customer_name: customerName,
+          item_id: selectedItem.id,
           priority,
           is_faculty_delivery: serviceType === "faculty-delivery",
           delivery_location: serviceType === "faculty-delivery" ? deliveryLocation : "",
@@ -99,25 +111,87 @@ export default function CustomerOrderPage() {
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Failed to place order");
+      if (!res.ok) throw new Error(data.error ?? "Failed to initiate payment");
 
       setActiveOrder({
         token: data.token,
         orderId: data.order_id,
         item: selectedItem.name,
-        customerName: name.trim(),
-        status: "being prepared",
+        customerName,
+        status: "awaiting payment",
       });
-      setName("");
+
+      const RazorpayCtor = window.Razorpay;
+      if (!RazorpayCtor) {
+        throw new Error("Payment checkout script is still loading. Please try again.");
+      }
+
+      const rzp = new RazorpayCtor({
+        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || data.key_id,
+        amount: data.amount_paise,
+        currency: data.currency,
+        name: "Campus Grounds",
+        description: selectedItem.name,
+        order_id: data.razorpay_order_id,
+        prefill: {
+          name: customerName,
+        },
+        modal: {
+          ondismiss: () => {
+            setSubmitting(false);
+          },
+        },
+        handler: async (response: {
+          razorpay_order_id: string;
+          razorpay_payment_id: string;
+          razorpay_signature: string;
+        }) => {
+          try {
+            const verifyRes = await fetch("/api/payment/verify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+              }),
+            });
+            const verifyData = await verifyRes.json();
+            if (!verifyRes.ok) {
+              throw new Error(verifyData.error ?? "Payment verification failed");
+            }
+
+            setActiveOrder({
+              token: verifyData.token || data.token,
+              orderId: data.order_id,
+              item: selectedItem.name,
+              customerName,
+              status: "being prepared",
+            });
+            setName("");
+          } catch (verifyErr: any) {
+            setError(verifyErr.message ?? "Payment verification failed");
+          } finally {
+            setSubmitting(false);
+          }
+        },
+      });
+
+      rzp.on("payment.failed", (resp: any) => {
+        setError(resp?.error?.description ?? "Payment failed. Please try again.");
+        setSubmitting(false);
+      });
+
+      rzp.open();
     } catch (err: any) {
       setError(err.message ?? "Could not place order");
-    } finally {
       setSubmitting(false);
     }
   };
 
   return (
     <main className="mx-auto max-w-5xl px-6 py-12">
+      <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="afterInteractive" />
       <div className="mb-8">
         <p className="font-mono text-xs uppercase tracking-[0.2em] text-crema/80">
           Campus Grounds &middot; Order Counter
@@ -126,7 +200,7 @@ export default function CustomerOrderPage() {
           Order Fresh Coffee &amp; Bakery
         </h1>
         <p className="mt-2 font-body text-sm text-chalk-dim">
-          Choose your favorite items and track your order live.
+          Choose your favorite items, pay securely, and track your order live.
         </p>
       </div>
 
@@ -154,6 +228,11 @@ export default function CustomerOrderPage() {
                 <div className="flex items-center gap-2 rounded-xl border border-stamp/60 bg-stamp/15 px-4 py-2.5 font-mono text-xs font-semibold uppercase tracking-wide text-stamp">
                   <CheckCircle2 size={16} />
                   Ready for Pickup
+                </div>
+              ) : activeOrder.status === "awaiting payment" ? (
+                <div className="flex items-center gap-2 rounded-xl border border-board-line bg-board px-4 py-2.5 font-mono text-xs font-semibold uppercase tracking-wide text-chalk-dim">
+                  <CreditCard size={16} />
+                  Awaiting Payment
                 </div>
               ) : (
                 <div className="flex items-center gap-2 rounded-xl border border-crema/40 bg-board px-4 py-2.5 font-mono text-xs font-semibold uppercase tracking-wide text-crema">

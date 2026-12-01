@@ -81,3 +81,24 @@ dev) but won't survive a cold start or scale across multiple
 serverless instances. For a production deployment, `lib/store.ts` is
 the one file you'd change — point it at Redis/Postgres and the rest
 of the app, including every API route, stays exactly the same.
+
+## Payment flow (Razorpay Test Mode)
+
+Customer orders placed on `/order` go through server-verified Razorpay Test Mode checkout (`rzp_test_*` keys only):
+
+1. `POST /api/payment/create-order` validates the menu item ID, computes the price in paise server-side from `lib/menu.ts`, creates a Razorpay order, and saves the order with `payment_status = "pending"`. Pending orders are excluded from the staff queue.
+2. The customer completes payment in Razorpay Checkout on `/order`.
+3. `POST /api/payment/verify` verifies the HMAC-SHA256 signature (`razorpay_order_id|razorpay_payment_id`) using timing-safe comparison, marks `payment_status = "paid"` idempotently, and makes the ticket visible to staff.
+4. `GET /api/order/status/[id]` (keyed by unguessable order token) polls and returns `awaiting payment`, `being prepared`, or `ready`.
+
+### Environment variables
+
+- `TURSO_DATABASE_URL`
+- `TURSO_AUTH_TOKEN`
+- `STAFF_PIN`
+- `STAFF_SESSION_SECRET`
+- `RAZORPAY_KEY_ID` (must start with `rzp_test_`)
+- `RAZORPAY_KEY_SECRET`
+- `NEXT_PUBLIC_RAZORPAY_KEY_ID`
+- `RESEND_API_KEY`
+- `NOTIFY_EMAIL`

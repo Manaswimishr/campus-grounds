@@ -16,7 +16,7 @@ export async function GET(
 
   const db = await getDb();
   const result = await db.execute({
-    sql: `SELECT status FROM orders WHERE token = ?`,
+    sql: `SELECT status, payment_status FROM orders WHERE token = ?`,
     args: [token.trim()],
   });
 
@@ -25,9 +25,16 @@ export async function GET(
   }
 
   const rawStatus = String(result.rows[0].status);
-  let status = rawStatus;
-  if (rawStatus === "queued") status = "being prepared";
-  else if (rawStatus === "served") status = "ready";
+  const paymentStatus = String(result.rows[0].payment_status ?? "paid");
+
+  let status: string;
+  if (paymentStatus === "pending") {
+    status = "awaiting payment";
+  } else if (rawStatus === "served") {
+    status = "ready";
+  } else {
+    status = "being prepared";
+  }
 
   return NextResponse.json(
     { status },
