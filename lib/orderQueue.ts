@@ -8,7 +8,7 @@
 import type { Client } from "@libsql/client";
 import { getDb } from "./db";
 import { MinHeap } from "./minHeap";
-import type { NewOrderInput, Order } from "./types";
+import type { NewOrderInput, Order, PaymentStatus } from "./types";
 
 function orderComesFirst(a: Order, b: Order): boolean {
   if (a.priority !== b.priority) return a.priority < b.priority;
@@ -24,6 +24,10 @@ type OrderRow = {
   timestamp: number;
   is_faculty_delivery: number;
   delivery_location: string;
+  payment_status?: PaymentStatus;
+  razorpay_order_id?: string | null;
+  razorpay_payment_id?: string | null;
+  amount_paise?: number;
 };
 
 function rowToOrder(row: OrderRow): Order {
@@ -36,6 +40,10 @@ function rowToOrder(row: OrderRow): Order {
     timestamp: row.timestamp,
     isFacultyDelivery: Boolean(row.is_faculty_delivery),
     deliveryLocation: row.delivery_location,
+    paymentStatus: row.payment_status,
+    razorpayOrderId: row.razorpay_order_id ?? undefined,
+    razorpayPaymentId: row.razorpay_payment_id ?? undefined,
+    amountPaise: row.amount_paise,
   };
 }
 
@@ -61,8 +69,10 @@ export class OrderQueueManager {
     const db = await this.getDbClient();
     const result = await db.execute(
       `SELECT id, token, customer_name, item, priority, timestamp,
-              is_faculty_delivery, delivery_location
-       FROM orders WHERE status = 'queued'`
+              is_faculty_delivery, delivery_location,
+              payment_status, razorpay_order_id, razorpay_payment_id, amount_paise
+       FROM orders
+       WHERE status = 'queued' AND payment_status IN ('paid', 'paid_at_counter')`
     );
 
     return result.rows.map((row: any) =>
@@ -75,6 +85,10 @@ export class OrderQueueManager {
         timestamp: Number(row.timestamp),
         is_faculty_delivery: Number(row.is_faculty_delivery),
         delivery_location: String(row.delivery_location ?? ""),
+        payment_status: row.payment_status ? (String(row.payment_status) as PaymentStatus) : "paid",
+        razorpay_order_id: row.razorpay_order_id ? String(row.razorpay_order_id) : null,
+        razorpay_payment_id: row.razorpay_payment_id ? String(row.razorpay_payment_id) : null,
+        amount_paise: row.amount_paise !== undefined ? Number(row.amount_paise) : 0,
       })
     );
   }
@@ -94,12 +108,17 @@ export class OrderQueueManager {
     const timestamp = Date.now();
     const deliveryLocation = input.deliveryLocation ?? "";
     const token = crypto.randomUUID();
+    const paymentStatus: PaymentStatus = input.paymentStatus ?? "paid";
+    const razorpayOrderId = input.razorpayOrderId ?? null;
+    const razorpayPaymentId = input.razorpayPaymentId ?? null;
+    const amountPaise = input.amountPaise ?? 0;
 
     const result = await db.execute({
       sql: `INSERT INTO orders (
              token, customer_name, item, priority, timestamp,
-             is_faculty_delivery, delivery_location, status
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued')`,
+             is_faculty_delivery, delivery_location, status,
+             payment_status, razorpay_order_id, razorpay_payment_id, amount_paise
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?)`,
       args: [
         token,
         input.customerName,
@@ -108,6 +127,10 @@ export class OrderQueueManager {
         timestamp,
         isFacultyDelivery ? 1 : 0,
         deliveryLocation,
+        paymentStatus,
+        razorpayOrderId,
+        razorpayPaymentId,
+        amountPaise,
       ],
     });
 
@@ -121,6 +144,47 @@ export class OrderQueueManager {
       timestamp,
       isFacultyDelivery,
       deliveryLocation,
+      paymentStatus,
+      razorpayOrderId: razorpayOrderId ?? undefined,
+      razorpayPaymentId: razorpayPaymentId ?? undefined,
+      amountPaise,
+    };
+  }
+
+  async markOrderPaid(
+    razorpayOrderId: string,
+    razorpayPaymentId: string
+  ): Promise<{ id: number; token: string; alreadyPaid: boolean } | null> {
+    const db = await this.getDbClient();
+    const existing = await db.execute({
+      sql: `SELECT id, token, payment_status FROM orders WHERE razorpay_order_id = ?`,
+      args: [razorpayOrderId],
+    });
+
+    if (existing.rows.length === 0) {
+      return null;
+    }
+
+    const row = existing.rows[0];
+    const id = Number(row.id);
+    const token = String(row.token ?? "");
+    const currentStatus = String(row.payment_status);
+
+    if (currentStatus === "paid" || currentStatus === "paid_at_counter") {
+      return { id, token, alreadyPaid: true };
+    }
+
+    const update = await db.execute({
+      sql: `UPDATE orders
+            SET payment_status = 'paid', razorpay_payment_id = ?
+            WHERE razorpay_order_id = ? AND payment_status = 'pending'`,
+      args: [razorpayPaymentId, razorpayOrderId],
+    });
+
+    return {
+      id,
+      token,
+      alreadyPaid: update.rowsAffected === 0,
     };
   }
 
@@ -141,7 +205,8 @@ export class OrderQueueManager {
       }
 
       const result = await db.execute({
-        sql: `UPDATE orders SET status = 'served' WHERE id = ? AND status = 'queued'`,
+        sql: `UPDATE orders SET status = 'served'
+              WHERE id = ? AND status = 'queued' AND payment_status IN ('paid', 'paid_at_counter')`,
         args: [next.id],
       });
 
@@ -171,7 +236,8 @@ export class OrderQueueManager {
   async queueSize(): Promise<number> {
     const db = await this.getDbClient();
     const result = await db.execute(
-      `SELECT COUNT(*) as count FROM orders WHERE status = 'queued'`
+      `SELECT COUNT(*) as count FROM orders
+       WHERE status = 'queued' AND payment_status IN ('paid', 'paid_at_counter')`
     );
     return Number(result.rows[0]?.count ?? 0);
   }

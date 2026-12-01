@@ -10,7 +10,11 @@ CREATE TABLE IF NOT EXISTS orders (
   timestamp INTEGER NOT NULL,
   is_faculty_delivery INTEGER NOT NULL DEFAULT 0,
   delivery_location TEXT NOT NULL DEFAULT '',
-  status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'served'))
+  status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'served')),
+  payment_status TEXT NOT NULL DEFAULT 'paid' CHECK (payment_status IN ('pending', 'paid', 'paid_at_counter')),
+  razorpay_order_id TEXT,
+  razorpay_payment_id TEXT,
+  amount_paise INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
