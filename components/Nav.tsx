@@ -21,18 +21,18 @@ export default function Nav() {
           </span>
         </Link>
 
-        <nav className="flex items-center gap-2 sm:gap-6">
+        <nav className="flex items-center gap-3 sm:gap-5">
           <Link
-            href="/#systems"
-            className="hidden font-body text-sm text-chalk-dim transition-colors hover:text-chalk sm:block"
+            href="/order"
+            className="rounded-chip bg-crema px-4 py-2 font-body text-sm font-semibold text-espresso shadow-lift transition-transform hover:-translate-y-0.5 active:translate-y-0"
           >
-            How it works
+            Order Now
           </Link>
           <Link
             href="/counter"
-            className="rounded-chip bg-crema px-4 py-2 font-body text-sm font-semibold text-espresso shadow-lift transition-transform hover:-translate-y-0.5 active:translate-y-0"
+            className="rounded-chip border border-board-line px-3.5 py-1.5 font-mono text-xs uppercase tracking-wide text-chalk-dim transition-colors hover:border-crema/40 hover:text-chalk"
           >
-            Start the counter
+            Staff Counter
           </Link>
         </nav>
       </div>

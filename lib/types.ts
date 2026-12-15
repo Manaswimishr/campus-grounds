@@ -3,14 +3,21 @@
 // (order_queue.h, seating.h, delivery.h) so the data shapes carried
 // across the API stay identical to the system this was modeled on.
 
+export type PaymentStatus = "pending" | "paid" | "paid_at_counter";
+
 export interface Order {
   id: number;
+  token?: string;
   customerName: string;
   item: string;
   priority: 1 | 2 | 3;
   timestamp: number;
   isFacultyDelivery: boolean;
   deliveryLocation: string;
+  paymentStatus?: PaymentStatus;
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
+  amountPaise?: number;
 }
 
 export interface NewOrderInput {
@@ -19,6 +26,10 @@ export interface NewOrderInput {
   priority: 1 | 2 | 3;
   isFacultyDelivery?: boolean;
   deliveryLocation?: string;
+  paymentStatus?: PaymentStatus;
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
+  amountPaise?: number;
 }
 
 export type GridCell = "wall" | "aisle" | "table_free" | "table_occupied";

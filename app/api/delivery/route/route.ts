@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { delivery } from "@/lib/store";
+import { requireStaff } from "@/lib/auth";
 
 export async function POST(req: Request) {
+  if (!(await requireStaff(req))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   let body: any;
   try {
     body = await req.json();
@@ -18,7 +23,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "destination must be between 1 and 12" }, { status: 400 });
   }
 
-  const result = delivery.findShortestPath(destination);
+  const result = await delivery.findShortestPath(destination);
   if (!result.reachable) {
     return NextResponse.json({ reachable: false, distance: -1, path: [], steps: [] });
   }

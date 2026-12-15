@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { seating } from "@/lib/store";
+import { requireStaff } from "@/lib/auth";
 
 export async function POST(req: Request) {
+  if (!(await requireStaff(req))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   let body: any;
   try {
     body = await req.json();
@@ -14,7 +19,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
 
-  if (!seating.freeSeat(row, col)) {
+  const success = await seating.freeSeat(row, col);
+  if (!success) {
     return NextResponse.json({ error: "Invalid table cell" }, { status: 400 });
   }
 
