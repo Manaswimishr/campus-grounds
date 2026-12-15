@@ -34,6 +34,7 @@ export default function HomePage() {
             </Link>
             <Link
               href="/counter"
+              prefetch={false}
               className="inline-flex items-center gap-2 rounded-chip border border-board-line bg-board-soft px-5 py-3 font-mono text-xs uppercase tracking-wider text-chalk transition-colors hover:border-crema/40"
             >
               Staff counter

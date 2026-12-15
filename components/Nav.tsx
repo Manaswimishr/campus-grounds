@@ -30,6 +30,7 @@ export default function Nav() {
           </Link>
           <Link
             href="/counter"
+            prefetch={false}
             className="rounded-chip border border-board-line px-3.5 py-1.5 font-mono text-xs uppercase tracking-wide text-chalk-dim transition-colors hover:border-crema/40 hover:text-chalk"
           >
             Staff Counter
