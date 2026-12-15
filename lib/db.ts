@@ -40,6 +40,10 @@ export function createRawClient(): Client {
     });
   }
 
+  if (process.env.VERCEL) {
+    throw new Error("TURSO_DATABASE_URL is not configured for Vercel deployment.");
+  }
+
   // Fallback to local file database
   const dbDir = path.join(process.cwd(), "data");
   fs.mkdirSync(dbDir, { recursive: true });
@@ -93,7 +97,10 @@ export async function getDb(): Promise<Client> {
   const client = globalThis.__cafeDbClient;
 
   if (!globalThis.__cafeDbMigration) {
-    globalThis.__cafeDbMigration = migrate(client);
+    globalThis.__cafeDbMigration = migrate(client).catch((err) => {
+      globalThis.__cafeDbMigration = undefined;
+      throw err;
+    });
   }
   await globalThis.__cafeDbMigration;
 

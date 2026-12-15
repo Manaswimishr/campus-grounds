@@ -38,7 +38,7 @@ describe("Staff authentication & DB-backed rate limiting", () => {
       expect(await verifyStaffSessionToken(token, "wrong-secret")).toBe(false);
 
       const [payload, sig] = token.split(".");
-      const tampered = `${payload}.${sig.slice(0, -1)}${sig.endsWith("a") ? "b" : "a"}`;
+      const tampered = `${payload}.${sig.startsWith("A") ? "B" : "A"}${sig.slice(1)}`;
       expect(await verifyStaffSessionToken(tampered, secret)).toBe(false);
     });
   });

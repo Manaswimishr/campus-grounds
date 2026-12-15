@@ -32,7 +32,28 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "PIN is required" }, { status: 400 });
   }
 
-  const db = await getDb();
+  const expectedPin = process.env.STAFF_PIN;
+  const sessionSecret = process.env.STAFF_SESSION_SECRET;
+
+  // Fail closed if server credentials are not configured
+  if (!expectedPin?.trim() || !sessionSecret?.trim()) {
+    return NextResponse.json(
+      { error: "Staff authentication is not configured on this server." },
+      { status: 500 }
+    );
+  }
+
+  let db;
+  try {
+    db = await getDb();
+  } catch (err: any) {
+    console.error("[staff/login] database connection error:", err);
+    return NextResponse.json(
+      { error: err?.message ?? "Database unavailable on this server." },
+      { status: 500 }
+    );
+  }
+
   const ip = getClientIp(req);
 
   // Check database-backed rate limit
@@ -48,17 +69,6 @@ export async function POST(req: Request) {
           "Retry-After": String(rateLimit.retryAfterSeconds ?? 300),
         },
       }
-    );
-  }
-
-  const expectedPin = process.env.STAFF_PIN;
-  const sessionSecret = process.env.STAFF_SESSION_SECRET;
-
-  // Fail closed if server credentials are not configured
-  if (!expectedPin?.trim() || !sessionSecret?.trim()) {
-    return NextResponse.json(
-      { error: "Staff authentication is not configured on this server." },
-      { status: 500 }
     );
   }
 
