@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { Armchair, LogOut, Route, Ticket } from "lucide-react";
 import OrderPanel from "@/components/OrderPanel";
 import SeatPanel from "@/components/SeatPanel";
@@ -16,7 +15,6 @@ const TABS = [
 type TabId = (typeof TABS)[number]["id"];
 
 export default function CounterPage() {
-  const router = useRouter();
   const [active, setActive] = useState<TabId>("order");
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -24,8 +22,7 @@ export default function CounterPage() {
     setLoggingOut(true);
     try {
       await fetch("/api/staff/logout", { method: "POST" });
-      router.push("/staff-login");
-      router.refresh();
+      window.location.assign("/staff-login");
     } finally {
       setLoggingOut(false);
     }

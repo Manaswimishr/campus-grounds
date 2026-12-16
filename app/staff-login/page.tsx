@@ -2,11 +2,10 @@
 
 import { useState, Suspense } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { KeyRound, Loader2, ArrowRight, ShieldAlert } from "lucide-react";
 
 function StaffLoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const rawFrom = searchParams.get("from") || "/counter";
   const from = rawFrom.startsWith("/") && !rawFrom.startsWith("//") ? rawFrom : "/counter";
@@ -32,13 +31,14 @@ function StaffLoginForm() {
         body: JSON.stringify({ pin: pin.trim() }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.error ?? "Authentication failed");
+        throw new Error(data.error ?? `Authentication failed (${res.status})`);
       }
 
-      router.push(from);
-      router.refresh();
+      // Full navigation ensures the browser sends the newly set httpOnly cookie
+      // and avoids stale client-side prefetch cache redirects in production.
+      window.location.assign(from);
     } catch (err: any) {
       setError(err.message ?? "Authentication failed");
     } finally {
